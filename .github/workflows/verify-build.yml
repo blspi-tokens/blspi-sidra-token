@@ -1,0 +1,76 @@
+name: Verify Sidra BLSPI build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "test/**"
+      - "foundry.toml"
+      - ".gitmodules"
+      - ".github/workflows/verify-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+
+      - name: Run tests
+        run: forge test -vv
+
+      - name: Build contracts
+        run: forge build --force
+
+      - name: Export deployment artifact and metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARTIFACT="out/BLSPISidraToken.sol/BLSPISidraToken.json"
+          test -s "$ARTIFACT"
+          mkdir -p release
+          node - <<'NODE'
+          const fs = require('fs');
+          const crypto = require('crypto');
+          const source = JSON.parse(fs.readFileSync('out/BLSPISidraToken.sol/BLSPISidraToken.json', 'utf8'));
+          const bytecode = source.bytecode?.object;
+          if (!bytecode || !/^([0-9a-fA-F]{2})+$/.test(bytecode)) throw new Error('Missing or invalid creation bytecode');
+          const normalized = '0x' + bytecode.toLowerCase();
+          const metadata = {
+            contract: 'BLSPISidraToken',
+            compiler: 'solc 0.8.24',
+            optimizer: { enabled: true, runs: 200 },
+            chainId: 97453,
+            tokenName: 'BLSPI Token',
+            tokenSymbol: 'BLSPI',
+            decimals: 7,
+            totalSupplyBaseUnits: '25000000000000000',
+            creationBytecodeKeccak256Note: 'SHA-256 is used below as an integrity checksum, not Ethereum Keccak-256.',
+            creationBytecodeSha256: crypto.createHash('sha256').update(Buffer.from(normalized.slice(2), 'hex')).digest('hex'),
+            creationBytecode: normalized
+          };
+          fs.writeFileSync('release/deployment.json', JSON.stringify(metadata, null, 2) + '\n');
+          NODE
+          sha256sum release/deployment.json > release/SHA256SUMS.txt
+
+      - name: Upload verified build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: blspi-sidra-mainnet-build
+          path: |
+            release/deployment.json
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
