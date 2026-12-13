@@ -8,28 +8,54 @@
 <div class="card"><p class="warn"><b>Important:</b> This sends a real, irreversible transaction on Sidra Mainnet. Only press Deploy after MetaMask shows the correct network, account and transaction. Keep enough SDA for gas.</p><button id="connect">1. Connect MetaMask</button><button id="deploy" disabled>2. Compile and deploy BLSPI</button><p id="status" class="status">Waiting for wallet connection.</p></div>
 <p class="muted">This page does not ask for a recovery phrase or private key. If this page is not open inside MetaMask's browser, open it there so the wallet provider is available. Do not approve any unexpected transaction.</p>
 </main>
-<script type="module">
-import { ethers } from "https://esm.sh/ethers@6.13.5";
-import solc from "https://esm.sh/solc@0.8.24";
+<script>
 const EXPECTED_CHAIN = 97453n;
 const EXPECTED_OWNER = "0x5cef5c1c4e780a73a38a8c0831bb097a1b4e8948";
-const RPC = "https://node.sidrachain.com/";
 const SOURCE_URL = "https://raw.githubusercontent.com/blspi-tokens/blspi-sidra-token/main/src/BLSPISidraToken.sol";
 const OZ = "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v5.4.0/contracts/";
 const $ = id => document.getElementById(id);
-let provider, signer, account, artifact;
+let provider, signer, account, artifact, ethersLib, solcLib;
 function status(s){ $("status").textContent=s; }
+function getWallet(){
+  return window.ethereum || (window.web3 && window.web3.currentProvider) || null;
+}
+$("connect").addEventListener("click", async () => {
+  const button=$("connect");
+  button.disabled=true;
+  status("Opening MetaMask connection request…");
+  try{
+    const wallet=getWallet();
+    if(!wallet) throw new Error("MetaMask did not provide a wallet connection to this page. Open this exact page in MetaMask's built-in browser, then reload it.");
+    const accounts=await wallet.request({method:"eth_requestAccounts"});
+    if(!accounts || !accounts.length) throw new Error("MetaMask returned no accounts. Unlock MetaMask and try again.");
+    const chainHex=await wallet.request({method:"eth_chainId"});
+    const chainId=BigInt(chainHex);
+    account=accounts[0];
+    if(chainId!==EXPECTED_CHAIN) throw new Error("Wrong network. MetaMask is on chain "+chainId.toString()+". Switch to Sidra Mainnet (97453), then reconnect.");
+    if(account.toLowerCase()!==EXPECTED_OWNER.toLowerCase()) throw new Error("Connected account does not match the designated BLSPI owner wallet. No transaction was sent.");
+    status("Wallet connected and verified:\n"+account+"\nSidra Mainnet (97453).\nNo transaction has been sent.");
+    $("deploy").disabled=false;
+  }catch(e){
+    status("Connection check: "+(e.message||String(e)));
+    $("deploy").disabled=true;
+  }finally{button.disabled=false;}
+});
+async function loadLibraries(){
+  if(!ethersLib) ethersLib=await import("https://esm.sh/ethers@6.13.5");
+  if(!solcLib) solcLib=await import("https://esm.sh/solc@0.8.24");
+}
 async function compile(){
-  status("Loading the pinned contract source and OpenZeppelin dependencies…");
-  const paths = [
+  status("Loading compiler and pinned contract dependencies…");
+  await loadLibraries();
+  const paths=[
     "@openzeppelin/contracts/token/ERC20/ERC20.sol",
     "@openzeppelin/contracts/token/ERC20/IERC20.sol",
     "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol",
     "@openzeppelin/contracts/utils/Context.sol",
     "@openzeppelin/contracts/interfaces/draft-IERC6093.sol"
   ];
-  const sources = {};
-  const own = await fetch(SOURCE_URL,{cache:"no-store"});
+  const sources={};
+  const own=await fetch(SOURCE_URL,{cache:"no-store"});
   if(!own.ok) throw new Error("Could not load the BLSPI source from GitHub.");
   sources["src/BLSPISidraToken.sol"]={content:await own.text()};
   for(const p of paths){
@@ -38,45 +64,36 @@ async function compile(){
     sources[p]={content:await res.text()};
   }
   const input={language:"Solidity",sources,settings:{optimizer:{enabled:true,runs:200},outputSelection:{"*":{"*":["abi","evm.bytecode.object"]}}}};
-  const output=JSON.parse(solc.compile(JSON.stringify(input)));
+  const output=JSON.parse(solcLib.default.compile(JSON.stringify(input)));
   const errors=(output.errors||[]).filter(e=>e.severity==="error");
   if(errors.length) throw new Error(errors.map(e=>e.formattedMessage).join("\n"));
   artifact=output.contracts["src/BLSPISidraToken.sol"]["BLSPISidraToken"];
   if(!artifact?.evm?.bytecode?.object) throw new Error("Compilation did not produce deployment bytecode.");
-  status("Compilation successful. Checking Sidra Mainnet and preparing wallet deployment…");
+  status("Compilation successful. Checking wallet and network…");
 }
-$("connect").onclick=async()=>{
+$("deploy").addEventListener("click",async()=>{
+  const button=$("deploy"); button.disabled=true;
   try{
-    if(!window.ethereum) throw new Error("MetaMask provider not found. Open this page inside the MetaMask mobile browser.");
-    provider=new ethers.BrowserProvider(window.ethereum);
-    await provider.send("eth_requestAccounts",[]);
+    const wallet=getWallet();
+    if(!wallet) throw new Error("MetaMask provider unavailable. Reopen this page inside MetaMask.");
+    await loadLibraries();
+    provider=new ethersLib.BrowserProvider(wallet);
     signer=await provider.getSigner();
-    account=await signer.getAddress();
-    const net=await provider.getNetwork();
-    if(net.chainId!==EXPECTED_CHAIN) throw new Error("Wrong network. Switch MetaMask to Sidra Mainnet (chain ID 97453) and reconnect.");
-    if(account.toLowerCase()!==EXPECTED_OWNER.toLowerCase()) throw new Error("Connected wallet does not match the designated BLSPI owner/deployer wallet. No transaction was sent.");
-    $("deploy").disabled=false;
-    status("Connected: "+account+"\nNetwork verified: Sidra Mainnet (97453). No transaction has been sent.");
-  }catch(e){status("Connection check: "+(e.shortMessage||e.message||String(e)));$("deploy").disabled=true;}
-};
-$("deploy").onclick=async()=>{
-  $("deploy").disabled=true;
-  try{
-    if(!provider||!signer) throw new Error("Connect MetaMask first.");
-    const net=await provider.getNetwork();
     const fresh=await signer.getAddress();
-    if(net.chainId!==EXPECTED_CHAIN||fresh.toLowerCase()!==EXPECTED_OWNER.toLowerCase()) throw new Error("Network or wallet changed. Reconnect and verify.");
+    const net=await provider.getNetwork();
+    if(net.chainId!==EXPECTED_CHAIN||fresh.toLowerCase()!==EXPECTED_OWNER.toLowerCase()) throw new Error("Wallet or network changed. Reconnect and verify.");
     await compile();
-    const factory=new ethers.ContractFactory(artifact.abi,"0x"+artifact.evm.bytecode.object,signer);
-    status("Ready to request MetaMask approval. Review the deployment in MetaMask before confirming.\nDeployer: "+fresh+"\nNetwork: Sidra Mainnet (97453)\nSupply: 2,500,000,000 BLSPI");
+    const factory=new ethersLib.ContractFactory(artifact.abi,"0x"+artifact.evm.bytecode.object,signer);
+    status("Ready to request MetaMask approval. Review the network, account, and gas carefully.\nDeployer: "+fresh+"\nSidra Mainnet (97453)\nSupply: 2,500,000,000 BLSPI");
     const contract=await factory.deploy();
-    status("Transaction submitted. Waiting for Sidra Mainnet confirmation…\nTransaction: "+contract.deploymentTransaction().hash);
+    status("Transaction submitted. Waiting for confirmation…\nTransaction: "+contract.deploymentTransaction().hash);
     await contract.waitForDeployment();
     const address=await contract.getAddress();
     const [name,symbol,decimals,supply,balance]=await Promise.all([contract.name(),contract.symbol(),contract.decimals(),contract.totalSupply(),contract.balanceOf(fresh)]);
-    if(name!=="BLSPI Token"||symbol!=="BLSPI"||decimals!==7n||supply!==25000000000000000n||balance!==supply) throw new Error("Deployment confirmed, but post-deployment verification did not match expected values. Contract: "+address);
-    status("DEPLOYED AND VERIFIED\nContract: "+address+"\nTransaction: "+contract.deploymentTransaction().hash+"\nName: "+name+"\nSymbol: "+symbol+"\nDecimals: "+decimals+"\nTotal supply: "+ethers.formatUnits(supply,7)+" BLSPI\nOwner balance: "+ethers.formatUnits(balance,7)+" BLSPI\nExplorer: https://ledger.sidrachain.com/address/"+address);
-  }catch(e){status("Not completed: "+(e.shortMessage||e.message||String(e))+"\nIf MetaMask was opened, check its activity before retrying to avoid duplicate deployment.");}
-  finally{$("deploy").disabled=false;}
-};
+    if(name!=="BLSPI Token"||symbol!=="BLSPI"||decimals!==7n||supply!==25000000000000000n||balance!==supply) throw new Error("Deployment confirmed, but verification did not match expected values. Contract: "+address);
+    status("DEPLOYED AND VERIFIED\nContract: "+address+"\nTransaction: "+contract.deploymentTransaction().hash+"\nName: "+name+"\nSymbol: "+symbol+"\nDecimals: "+decimals+"\nTotal supply: "+ethersLib.formatUnits(supply,7)+" BLSPI\nOwner balance: "+ethersLib.formatUnits(balance,7)+" BLSPI\nExplorer: https://ledger.sidrachain.com/address/"+address);
+  }catch(e){
+    status("Not completed: "+(e.shortMessage||e.message||String(e))+"\nCheck MetaMask Activity before retrying to avoid duplicate deployment.");
+  }finally{button.disabled=false;}
+});
 </script></body></html>
