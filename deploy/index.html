@@ -25,7 +25,8 @@ async function compile(){
     "@openzeppelin/contracts/token/ERC20/ERC20.sol",
     "@openzeppelin/contracts/token/ERC20/IERC20.sol",
     "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol",
-    "@openzeppelin/contracts/utils/Context.sol"
+    "@openzeppelin/contracts/utils/Context.sol",
+    "@openzeppelin/contracts/interfaces/draft-IERC6093.sol"
   ];
   const sources = {};
   const own = await fetch(SOURCE_URL,{cache:"no-store"});
