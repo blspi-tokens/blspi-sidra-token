@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101827"><title>BLSPI Sidra Mainnet Deployment</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#101827;color:#eef2ff;font:16px system-ui,-apple-system,sans-serif;padding:22px}.wrap{max-width:620px;margin:auto}.card{background:#1b2940;border:1px solid #35445e;border-radius:16px;padding:20px;margin:16px 0}h1{font-size:25px;margin:0 0 8px}.muted{color:#b6c3d8;font-size:14px;line-height:1.5}.row{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #35445e;padding:11px 0}.row:last-child{border:0}button{width:100%;border:0;border-radius:12px;padding:15px;font-size:16px;font-weight:700;background:#e8b84b;color:#172033;margin-top:12px}button:disabled{opacity:.45}code{overflow-wrap:anywhere;color:#f7d98c}.status{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;color:#d5e4ff}.warn{color:#ffd18a}
+</style></head><body><main class="wrap">
+<h1>BLSPI Token — Sidra Mainnet</h1><p class="muted">Wallet-side deployment. The contract is compiled in your browser from the repository source and OpenZeppelin Contracts v5.4.0. Your private key never leaves MetaMask.</p>
+<div class="card"><div class="row"><span>Network</span><b>Sidra Mainnet</b></div><div class="row"><span>Chain ID</span><code>97453 (0x17cad)</code></div><div class="row"><span>Token</span><b>BLSPI Token (BLSPI)</b></div><div class="row"><span>Decimals</span><b>7</b></div><div class="row"><span>Fixed supply minted to deployer</span><b>2,500,000,000</b></div><div class="row"><span>Owner / deployer required</span><code>0x5cef5c1c4e780a73a38a8c0831bb097a1b4e8948</code></div></div>
+<div class="card"><p class="warn"><b>Important:</b> This sends a real, irreversible transaction on Sidra Mainnet. Only press Deploy after MetaMask shows the correct network, account and transaction. Keep enough SDA for gas.</p><button id="connect">1. Connect MetaMask</button><button id="deploy" disabled>2. Compile and deploy BLSPI</button><p id="status" class="status">Waiting for wallet connection.</p></div>
+<p class="muted">This page does not ask for a recovery phrase or private key. If this page is not open inside MetaMask's browser, open it there so the wallet provider is available. Do not approve any unexpected transaction.</p>
+</main>
+<script type="module">
+import { ethers } from "https://esm.sh/ethers@6.13.5";
+import solc from "https://esm.sh/solc@0.8.24";
+const EXPECTED_CHAIN = 97453n;
+const EXPECTED_OWNER = "0x5cef5c1c4e780a73a38a8c0831bb097a1b4e8948";
+const RPC = "https://node.sidrachain.com/";
+const SOURCE_URL = "https://raw.githubusercontent.com/blspi-tokens/blspi-sidra-token/main/src/BLSPISidraToken.sol";
+const OZ = "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v5.4.0/contracts/";
+const $ = id => document.getElementById(id);
+let provider, signer, account, artifact;
+function status(s){ $("status").textContent=s; }
+async function compile(){
+  status("Loading the pinned contract source and OpenZeppelin dependencies…");
+  const paths = [
+    "@openzeppelin/contracts/token/ERC20/ERC20.sol",
+    "@openzeppelin/contracts/token/ERC20/IERC20.sol",
+    "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol",
+    "@openzeppelin/contracts/utils/Context.sol"
+  ];
+  const sources = {};
+  const own = await fetch(SOURCE_URL,{cache:"no-store"});
+  if(!own.ok) throw new Error("Could not load the BLSPI source from GitHub.");
+  sources["src/BLSPISidraToken.sol"]={content:await own.text()};
+  for(const p of paths){
+    const res=await fetch(OZ+p.replace("@openzeppelin/contracts/",""),{cache:"force-cache"});
+    if(!res.ok) throw new Error("Could not load pinned dependency: "+p);
+    sources[p]={content:await res.text()};
+  }
+  const input={language:"Solidity",sources,settings:{optimizer:{enabled:true,runs:200},outputSelection:{"*":{"*":["abi","evm.bytecode.object"]}}}};
+  const output=JSON.parse(solc.compile(JSON.stringify(input)));
+  const errors=(output.errors||[]).filter(e=>e.severity==="error");
+  if(errors.length) throw new Error(errors.map(e=>e.formattedMessage).join("\n"));
+  artifact=output.contracts["src/BLSPISidraToken.sol"]["BLSPISidraToken"];
+  if(!artifact?.evm?.bytecode?.object) throw new Error("Compilation did not produce deployment bytecode.");
+  status("Compilation successful. Checking Sidra Mainnet and preparing wallet deployment…");
+}
+$("connect").onclick=async()=>{
+  try{
+    if(!window.ethereum) throw new Error("MetaMask provider not found. Open this page inside the MetaMask mobile browser.");
+    provider=new ethers.BrowserProvider(window.ethereum);
+    await provider.send("eth_requestAccounts",[]);
+    signer=await provider.getSigner();
+    account=await signer.getAddress();
+    const net=await provider.getNetwork();
+    if(net.chainId!==EXPECTED_CHAIN) throw new Error("Wrong network. Switch MetaMask to Sidra Mainnet (chain ID 97453) and reconnect.");
+    if(account.toLowerCase()!==EXPECTED_OWNER.toLowerCase()) throw new Error("Connected wallet does not match the designated BLSPI owner/deployer wallet. No transaction was sent.");
+    $("deploy").disabled=false;
+    status("Connected: "+account+"\nNetwork verified: Sidra Mainnet (97453). No transaction has been sent.");
+  }catch(e){status("Connection check: "+(e.shortMessage||e.message||String(e)));$("deploy").disabled=true;}
+};
+$("deploy").onclick=async()=>{
+  $("deploy").disabled=true;
+  try{
+    if(!provider||!signer) throw new Error("Connect MetaMask first.");
+    const net=await provider.getNetwork();
+    const fresh=await signer.getAddress();
+    if(net.chainId!==EXPECTED_CHAIN||fresh.toLowerCase()!==EXPECTED_OWNER.toLowerCase()) throw new Error("Network or wallet changed. Reconnect and verify.");
+    await compile();
+    const factory=new ethers.ContractFactory(artifact.abi,"0x"+artifact.evm.bytecode.object,signer);
+    status("Ready to request MetaMask approval. Review the deployment in MetaMask before confirming.\nDeployer: "+fresh+"\nNetwork: Sidra Mainnet (97453)\nSupply: 2,500,000,000 BLSPI");
+    const contract=await factory.deploy();
+    status("Transaction submitted. Waiting for Sidra Mainnet confirmation…\nTransaction: "+contract.deploymentTransaction().hash);
+    await contract.waitForDeployment();
+    const address=await contract.getAddress();
+    const [name,symbol,decimals,supply,balance]=await Promise.all([contract.name(),contract.symbol(),contract.decimals(),contract.totalSupply(),contract.balanceOf(fresh)]);
+    if(name!=="BLSPI Token"||symbol!=="BLSPI"||decimals!==7n||supply!==25000000000000000n||balance!==supply) throw new Error("Deployment confirmed, but post-deployment verification did not match expected values. Contract: "+address);
+    status("DEPLOYED AND VERIFIED\nContract: "+address+"\nTransaction: "+contract.deploymentTransaction().hash+"\nName: "+name+"\nSymbol: "+symbol+"\nDecimals: "+decimals+"\nTotal supply: "+ethers.formatUnits(supply,7)+" BLSPI\nOwner balance: "+ethers.formatUnits(balance,7)+" BLSPI\nExplorer: https://ledger.sidrachain.com/address/"+address);
+  }catch(e){status("Not completed: "+(e.shortMessage||e.message||String(e))+"\nIf MetaMask was opened, check its activity before retrying to avoid duplicate deployment.");}
+  finally{$("deploy").disabled=false;}
+};
+</script></body></html>
