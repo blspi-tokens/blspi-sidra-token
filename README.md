@@ -35,11 +35,17 @@ These details must be checked against current official Sidra documentation and a
 
 ## Build and test
 
-Install Foundry, then install the pinned dependency versions:
+Install Foundry. Then install OpenZeppelin Contracts v5.4.0 and a reviewed, explicitly pinned forge-std release or commit. Do not use an unpinned moving dependency for a reproducible build.
+
+Example OpenZeppelin installation:
 
 ```bash
 forge install OpenZeppelin/openzeppelin-contracts@v5.4.0 --no-commit
-forge install foundry-rs/forge-std --no-commit
+```
+
+After choosing and reviewing a specific forge-std release or commit, install that exact ref, then run:
+
+```bash
 forge test -vv
 forge build
 ```
