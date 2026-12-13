@@ -22,47 +22,46 @@ The raw ERC-20 supply is `25,000,000,000,000,000` base units.
 
 These are intended allocation categories, not separate on-chain balances or enforced locks. The deployer initially receives the full supply and is responsible for managing distribution. The initial public circulating-release percentage has not been reconfirmed since the total supply was updated to 2.5 billion; do not assume a release amount from this repository.
 
-## Network details — verify before deployment
+## Intended production network
 
-The intended network is Sidra Chain (EVM), not Pi Network. Previously supplied network details were:
+The user's explicitly selected deployment target is Sidra Chain Mainnet only. Do not deploy to a testnet or substitute another EVM network.
 
-- Chain ID: 97453
+Previously supplied network details (must be independently rechecked immediately before signing):
+
+- Chain ID: 97453 (0x17cad)
 - RPC: https://node.sidrachain.com/
 - Explorer: https://ledger.sidrachain.com/
 - Native coin: SDA
 
-These details must be checked against current official Sidra documentation and a live RPC before any deployment. Do not deploy if the chain ID, RPC, or explorer does not match.
+A live RPC chain-ID response is necessary but is not, by itself, proof that the endpoint is official or that the network is safe. If the endpoint, chain ID, wallet network, or explorer cannot be independently reconciled, stop before signing.
 
-## Build and test
+## Reproducible build settings
 
-Install Foundry. Then install OpenZeppelin Contracts v5.4.0 and a reviewed, explicitly pinned forge-std release or commit. Do not use an unpinned moving dependency for a reproducible build.
+- Solidity compiler: 0.8.24
+- Optimizer: enabled
+- Optimizer runs: 200
+- OpenZeppelin Contracts: v5.4.0
+- forge-std: v1.16.2
 
-Example OpenZeppelin installation:
-
-```bash
-forge install OpenZeppelin/openzeppelin-contracts@v5.4.0 --no-commit
-```
-
-After choosing and reviewing a specific forge-std release or commit, install that exact ref, then run:
-
-```bash
-forge test -vv
-forge build
-```
-
-Compiler: Solidity 0.8.24. Optimizer: enabled, 200 runs.
-
-For reproducible verification, record the exact dependency commit SHAs, compiler version, optimizer settings, and EVM target used for deployment. Do not change compiler or dependency versions between testing, deployment, and source verification.
+The project owner previously ran the Foundry test suite (3 passed, 0 failed) and a forced build successfully in a Codespace. These results have not yet been reproduced in a fresh CI run. Preserve the pinned dependencies and settings; do not change them between build and deployment.
 
 ## Security and deployment rules
 
-1. Review the contract and tests before any deployment.
+1. Review the exact source, dependency versions, compiler settings, and deployment bytecode before signing.
 2. Never put a wallet seed phrase, private key, or password in this repository, source code, GitHub Actions secrets, screenshots, or chat.
-3. Do not deploy or approve a wallet transaction until the owner explicitly authorizes that specific deployment.
-4. First deploy only to an appropriate Sidra test environment, if one is officially supported, and test the token and explorer verification.
-5. Confirm the production network details independently before considering mainnet deployment.
-6. The fixed supply is minted to the deployer at construction. ERC-20 does not enforce the off-chain liquidity/reserve allocation or a circulating-supply release schedule.
+3. No deployment transaction may be broadcast without the owner's explicit approval of the exact transaction in MetaMask.
+4. Mainnet deployment only, as explicitly requested by the owner. Do not use a testnet.
+5. The deployment transaction must be a contract-creation transaction (empty `to`), on chain ID 97453, from the intended owner wallet, with zero native value and constructor data matching the reviewed build.
+6. After deployment, verify the contract address and read back `name`, `symbol`, `decimals`, `totalSupply`, and the deployer's `balanceOf`.
+7. The fixed supply is minted to the deployer at construction. ERC-20 does not enforce the off-chain liquidity/reserve allocation or a circulating-supply release schedule.
+8. No independent third-party security audit has been completed or claimed by this repository.
 
 ## Project status
 
-Starter source and unit tests only. No compilation, test run, audit, deployment, mint transaction, or exchange listing has been performed by this repository setup.
+- Source and tests committed.
+- Owner-reported local test result: 3 passed, 0 failed.
+- Owner-reported Foundry build: successful.
+- Independent CI reproduction: not yet completed.
+- Independent security audit: not completed.
+- Deployment/mint transaction: not performed.
+- Exchange listing/liquidity: not performed.
