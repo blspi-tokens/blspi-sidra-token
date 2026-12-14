@@ -13,14 +13,32 @@ const EXPECTED_CHAIN = 97453n;
 const EXPECTED_OWNER = "0x5cef5c1c4e780a73a38a8c0831bb097a1b4e8948";
 const VERIFIED_COMMIT = "53a802a464728a81c622f499d63a6705b96bbc06";
 const EXPECTED_BYTECODE_SHA256 = "85ae2bc60c6c823c28619a3fb07d06d23501be05f59e4cb2495cc86dfae5a674";
-const SOURCE_URL = "https://raw.githubusercontent.com/blspi-tokens/blspi-sidra-token/" + VERIFIED_COMMIT + "/src/BLSPISidraToken.sol";
+const SOURCE = "// SPDX-License-Identifier: MIT\npragma solidity 0.8.24;\n\nimport {ERC20} from \"@openzeppelin/contracts/token/ERC20/ERC20.sol\";\n\n/// @title BLSPI Token on Sidra Chain\n/// @notice Fixed-supply ERC-20. The full supply is minted once to the deployer.\ncontract BLSPISidraToken is ERC20 {\n    uint8 public constant TOKEN_DECIMALS = 7;\n    uint256 public constant INITIAL_SUPPLY = 2_500_000_000 * 10 ** TOKEN_DECIMALS;\n\n    constructor() ERC20(\"BLSPI Token\", \"BLSPI\") {\n        _mint(msg.sender, INITIAL_SUPPLY);\n    }\n\n    function decimals() public pure override returns (uint8) {\n        return TOKEN_DECIMALS;\n    }\n}";
 const OZ = "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v5.4.0/contracts/";
 const $ = id => document.getElementById(id);
 let provider, signer, account, artifact, ethersLib, solcLib;
 function status(s){ $("status").textContent=s; }
 function getWallet(){
-  return window.ethereum || (window.web3 && window.web3.currentProvider) || null;
+  const injected = window.ethereum || (window.web3 && window.web3.currentProvider) || null;
+  if (injected) return injected;
+  // MetaMask and other EIP-1193 wallets may announce providers asynchronously.
+  return window.__blspiDiscoveredProvider || null;
 }
+window.addEventListener("eip6963:announceProvider", event => {
+  const detail = event.detail;
+  if (detail && detail.provider && (!window.__blspiDiscoveredProvider ||
+      /metamask/i.test((detail.info && detail.info.name) || ""))) {
+    window.__blspiDiscoveredProvider = detail.provider;
+  }
+});
+try { window.dispatchEvent(new Event("eip6963:requestProvider")); } catch (_) {}
+window.addEventListener("load", () => {
+  setTimeout(() => {
+    const wallet = getWallet();
+    if (wallet) status("Wallet provider detected. Tap Connect MetaMask to authorize this site. No transaction has been sent.");
+    else status("No wallet provider detected in this browser yet. Open this page in MetaMask's in-app Browser, unlock MetaMask, then reload. No transaction has been sent.");
+  }, 500);
+});
 $("connect").addEventListener("click", async () => {
   const button=$("connect");
   button.disabled=true;
@@ -92,7 +110,7 @@ async function compile(){
       const timeout = setTimeout(() => { worker.terminate(); reject(new Error("Compiler worker timed out. No transaction was sent.")); }, 180000);
       worker.onmessage = e => { clearTimeout(timeout); worker.terminate(); resolve(e.data); };
       worker.onerror = e => { clearTimeout(timeout); worker.terminate(); reject(new Error("Compiler worker failed: " + (e.message || "unknown worker error"))); };
-      worker.postMessage({source: ${JSON.stringify(source)}});
+      worker.postMessage({source: SOURCE});
     });
     if (!result.ok) throw new Error(result.error);
     artifact = {abi:result.abi, evm:{bytecode:{object:result.bytecode}}};
