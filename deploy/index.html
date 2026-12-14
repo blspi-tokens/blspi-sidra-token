@@ -48,7 +48,7 @@ async function loadLibraries(){
 async function compile(){
   status("Starting isolated Solidity compiler worker…");
   const workerCode = `
-    self.onmessage = async () => {
+    self.onmessage = async (event) => {
       try {
         importScripts("https://binaries.soliditylang.org/bin/soljson-v0.8.24+commit.e11b9ed9.js");
         const wrapperModule = await import("https://esm.sh/solc@0.8.24/wrapper");
@@ -62,9 +62,8 @@ async function compile(){
           "@openzeppelin/contracts/interfaces/draft-IERC6093.sol"
         ];
         const sources = {};
-        // Exact source pinned to verified GitHub commit 53a802a464728a81c622f499d63a6705b96bbc06.
-        // Embedded so private-repository raw URLs are not required in the mobile browser.
-        sources["src/BLSPISidraToken.sol"] = {content: "// SPDX-License-Identifier: MIT\npragma solidity 0.8.24;\n\nimport {ERC20} from \"@openzeppelin/contracts/token/ERC20/ERC20.sol\";\n\n/// @title BLSPI Token on Sidra Chain\n/// @notice Fixed-supply ERC-20. The full supply is minted once to the deployer.\ncontract BLSPISidraToken is ERC20 {\n    uint8 public constant TOKEN_DECIMALS = 7;\n    uint256 public constant INITIAL_SUPPLY = 2_500_000_000 * 10 ** TOKEN_DECIMALS;\n\n    constructor() ERC20(\"BLSPI Token\", \"BLSPI\") {\n        _mint(msg.sender, INITIAL_SUPPLY);\n    }\n\n    function decimals() public pure override returns (uint8) {\n        return TOKEN_DECIMALS;\n    }\n}"};
+        // Source is sent as worker message data to preserve newline escaping safely.
+        sources["src/BLSPISidraToken.sol"] = {content: event.data.source};
         for (const p of paths) {
           const res = await fetch(${JSON.stringify(OZ)} + p.replace("@openzeppelin/contracts/",""), {cache:"force-cache"});
           if (!res.ok) throw new Error("Could not load pinned dependency: " + p);
@@ -93,7 +92,7 @@ async function compile(){
       const timeout = setTimeout(() => { worker.terminate(); reject(new Error("Compiler worker timed out. No transaction was sent.")); }, 180000);
       worker.onmessage = e => { clearTimeout(timeout); worker.terminate(); resolve(e.data); };
       worker.onerror = e => { clearTimeout(timeout); worker.terminate(); reject(new Error("Compiler worker failed: " + (e.message || "unknown worker error"))); };
-      worker.postMessage({});
+      worker.postMessage({source: ${JSON.stringify(source)}});
     });
     if (!result.ok) throw new Error(result.error);
     artifact = {abi:result.abi, evm:{bytecode:{object:result.bytecode}}};
