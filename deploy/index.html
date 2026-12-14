@@ -44,42 +44,58 @@ $("connect").addEventListener("click", async () => {
 });
 async function loadLibraries(){
   if(!ethersLib) ethersLib=await import("https://esm.sh/ethers@6.13.5");
-  if(!solcLib) solcLib=await import("https://esm.sh/solc@0.8.24");
 }
 async function compile(){
-  status("Loading compiler and pinned contract dependencies…");
-  await loadLibraries();
-  const paths=[
-    "@openzeppelin/contracts/token/ERC20/ERC20.sol",
-    "@openzeppelin/contracts/token/ERC20/IERC20.sol",
-    "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol",
-    "@openzeppelin/contracts/utils/Context.sol",
-    "@openzeppelin/contracts/interfaces/draft-IERC6093.sol"
-  ];
-  const sources={};
-  const own=await fetch(SOURCE_URL,{cache:"no-store"});
-  if(!own.ok) throw new Error("Could not load the BLSPI source from GitHub.");
-  sources["src/BLSPISidraToken.sol"]={content:await own.text()};
-  for(const p of paths){
-    const res=await fetch(OZ+p.replace("@openzeppelin/contracts/",""),{cache:"force-cache"});
-    if(!res.ok) throw new Error("Could not load pinned dependency: "+p);
-    sources[p]={content:await res.text()};
-  }
-  const input={language:"Solidity",sources,settings:{optimizer:{enabled:true,runs:200},outputSelection:{"*":{"*":["abi","evm.bytecode.object"]}}}};
-  const output=JSON.parse(solcLib.default.compile(JSON.stringify(input)));
-  const errors=(output.errors||[]).filter(e=>e.severity==="error");
-  if(errors.length) throw new Error(errors.map(e=>e.formattedMessage).join("\n"));
-  artifact=output.contracts["src/BLSPISidraToken.sol"]["BLSPISidraToken"];
-  if(!artifact?.evm?.bytecode?.object) throw new Error("Compilation did not produce deployment bytecode.");
-  const bytecode = artifact.evm.bytecode.object.toLowerCase();
-  const bytes = new Uint8Array(bytecode.match(/.{1,2}/g).map(x => parseInt(x,16)));
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  const actualHash = Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2,"0")).join("");
-  if(actualHash !== EXPECTED_BYTECODE_SHA256) {
-    artifact = null;
-    throw new Error("Compiled bytecode does NOT match the successful GitHub Actions artifact. Deployment blocked.");
-  }
-  status("Verified build match. Commit: " + VERIFIED_COMMIT + "\\nBytecode SHA-256: " + actualHash + "\\nChecking wallet and network…");
+  status("Starting isolated Solidity compiler worker…");
+  const workerCode = `
+    self.onmessage = async () => {
+      try {
+        const solcLib = await import("https://esm.sh/solc@0.8.24");
+        const paths = [
+          "@openzeppelin/contracts/token/ERC20/ERC20.sol",
+          "@openzeppelin/contracts/token/ERC20/IERC20.sol",
+          "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol",
+          "@openzeppelin/contracts/utils/Context.sol",
+          "@openzeppelin/contracts/interfaces/draft-IERC6093.sol"
+        ];
+        const sources = {};
+        const own = await fetch(${JSON.stringify(SOURCE_URL)}, {cache:"no-store"});
+        if (!own.ok) throw new Error("Could not load the pinned BLSPI source from GitHub.");
+        sources["src/BLSPISidraToken.sol"] = {content: await own.text()};
+        for (const p of paths) {
+          const res = await fetch(${JSON.stringify(OZ)} + p.replace("@openzeppelin/contracts/",""), {cache:"force-cache"});
+          if (!res.ok) throw new Error("Could not load pinned dependency: " + p);
+          sources[p] = {content: await res.text()};
+        }
+        const input = {language:"Solidity", sources, settings:{optimizer:{enabled:true,runs:200}, outputSelection:{"*":{"*":["abi","evm.bytecode.object"]}}}};
+        const output = JSON.parse(solcLib.default.compile(JSON.stringify(input)));
+        const errors = (output.errors || []).filter(e => e.severity === "error");
+        if (errors.length) throw new Error(errors.map(e => e.formattedMessage).join("\\n"));
+        const artifact = output.contracts["src/BLSPISidraToken.sol"]["BLSPISidraToken"];
+        if (!artifact?.evm?.bytecode?.object) throw new Error("Compilation did not produce deployment bytecode.");
+        const bytecode = artifact.evm.bytecode.object.toLowerCase();
+        const bytes = new Uint8Array(bytecode.match(/.{1,2}/g).map(x => parseInt(x,16)));
+        const digest = await crypto.subtle.digest("SHA-256", bytes);
+        const hash = Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2,"0")).join("");
+        if (hash !== ${JSON.stringify("85ae2bc60c6c823c28619a3fb07d06d23501be05f59e4cb2495cc86dfae5a674")}) throw new Error("Compiled bytecode does NOT match the verified GitHub Actions artifact. Deployment blocked.");
+        self.postMessage({ok:true, abi:artifact.abi, bytecode:artifact.evm.bytecode.object, hash});
+      } catch (e) { self.postMessage({ok:false, error:e.message || String(e)}); }
+    };
+  `;
+  const blob = new Blob([workerCode], {type:"text/javascript"});
+  const workerUrl = URL.createObjectURL(blob);
+  try {
+    const result = await new Promise((resolve,reject) => {
+      const worker = new Worker(workerUrl);
+      const timeout = setTimeout(() => { worker.terminate(); reject(new Error("Compiler worker timed out. No transaction was sent.")); }, 180000);
+      worker.onmessage = e => { clearTimeout(timeout); worker.terminate(); resolve(e.data); };
+      worker.onerror = e => { clearTimeout(timeout); worker.terminate(); reject(new Error("Compiler worker failed: " + (e.message || "unknown worker error"))); };
+      worker.postMessage({});
+    });
+    if (!result.ok) throw new Error(result.error);
+    artifact = {abi:result.abi, evm:{bytecode:{object:result.bytecode}}};
+    status("Verified build match. Bytecode SHA-256: " + result.hash + "\\nCompiler ran in a background worker. Checking wallet and network…");
+  } finally { URL.revokeObjectURL(workerUrl); }
 }
 $("deploy").addEventListener("click",async()=>{
   const button=$("deploy"); button.disabled=true;
