@@ -50,7 +50,10 @@ async function compile(){
   const workerCode = `
     self.onmessage = async () => {
       try {
-        const solcLib = await import("https://esm.sh/solc@0.8.24");
+        importScripts("https://binaries.soliditylang.org/bin/soljson-v0.8.24+commit.e11b9ed9.js");
+        const wrapperModule = await import("https://esm.sh/solc@0.8.24/wrapper");
+        const compiler = wrapperModule.default(self.Module);
+        if (!compiler || typeof compiler.compile !== "function") throw new Error("Solidity compiler wrapper did not initialize correctly.");
         const paths = [
           "@openzeppelin/contracts/token/ERC20/ERC20.sol",
           "@openzeppelin/contracts/token/ERC20/IERC20.sol",
@@ -68,7 +71,7 @@ async function compile(){
           sources[p] = {content: await res.text()};
         }
         const input = {language:"Solidity", sources, settings:{optimizer:{enabled:true,runs:200}, outputSelection:{"*":{"*":["abi","evm.bytecode.object"]}}}};
-        const output = JSON.parse(solcLib.default.compile(JSON.stringify(input)));
+        const output = JSON.parse(compiler.compile(JSON.stringify(input)));
         const errors = (output.errors || []).filter(e => e.severity === "error");
         if (errors.length) throw new Error(errors.map(e => e.formattedMessage).join("\\n"));
         const artifact = output.contracts["src/BLSPISidraToken.sol"]["BLSPISidraToken"];
