@@ -45,7 +45,7 @@ jobs:
           const fs = require('fs');
           const crypto = require('crypto');
           const source = JSON.parse(fs.readFileSync('out/BLSPISidraToken.sol/BLSPISidraToken.json', 'utf8'));
-          const bytecode = source.bytecode?.object;
+          const bytecode = String(source.bytecode?.object || '').replace(/^0x/i, '');
           if (!bytecode || !/^([0-9a-fA-F]{2})+$/.test(bytecode)) throw new Error('Missing or invalid creation bytecode');
           const normalized = '0x' + bytecode.toLowerCase();
           const metadata = {
