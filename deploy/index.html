@@ -3,7 +3,7 @@
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#101827;color:#eef2ff;font:16px system-ui,-apple-system,sans-serif;padding:22px}.wrap{max-width:620px;margin:auto}.card{background:#1b2940;border:1px solid #35445e;border-radius:16px;padding:20px;margin:16px 0}h1{font-size:25px;margin:0 0 8px}.muted{color:#b6c3d8;font-size:14px;line-height:1.5}.row{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #35445e;padding:11px 0}.row:last-child{border:0}button{width:100%;border:0;border-radius:12px;padding:15px;font-size:16px;font-weight:700;background:#e8b84b;color:#172033;margin-top:12px}button:disabled{opacity:.45}code{overflow-wrap:anywhere;color:#f7d98c}.status{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;color:#d5e4ff}.warn{color:#ffd18a}
 </style></head><body><main class="wrap">
-<h1>BLSPI Token — Sidra Mainnet</h1><p class="muted">Wallet-side deployment. The contract is compiled in your browser from the repository source and OpenZeppelin Contracts v5.4.0. Your private key never leaves MetaMask.</p>
+<h1>BLSPI Token — Sidra Mainnet</h1><p class="muted">Wallet-side deployment. The contract source is pinned to the successful, verified GitHub build commit. The browser checks its compiled creation bytecode against the build artifact before enabling deployment. Your private key never leaves MetaMask.</p>
 <div class="card"><div class="row"><span>Network</span><b>Sidra Mainnet</b></div><div class="row"><span>Chain ID</span><code>97453 (0x17cad)</code></div><div class="row"><span>Token</span><b>BLSPI Token (BLSPI)</b></div><div class="row"><span>Decimals</span><b>7</b></div><div class="row"><span>Fixed supply minted to deployer</span><b>2,500,000,000</b></div><div class="row"><span>Owner / deployer required</span><code>0x5cef5c1c4e780a73a38a8c0831bb097a1b4e8948</code></div></div>
 <div class="card"><p class="warn"><b>Important:</b> This sends a real, irreversible transaction on Sidra Mainnet. Only press Deploy after MetaMask shows the correct network, account and transaction. Keep enough SDA for gas.</p><button id="connect">1. Connect MetaMask</button><button id="deploy" disabled>2. Compile and deploy BLSPI</button><p id="status" class="status">Waiting for wallet connection.</p></div>
 <p class="muted">This page does not ask for a recovery phrase or private key. If this page is not open inside MetaMask's browser, open it there so the wallet provider is available. Do not approve any unexpected transaction.</p>
@@ -11,7 +11,9 @@
 <script>
 const EXPECTED_CHAIN = 97453n;
 const EXPECTED_OWNER = "0x5cef5c1c4e780a73a38a8c0831bb097a1b4e8948";
-const SOURCE_URL = "https://raw.githubusercontent.com/blspi-tokens/blspi-sidra-token/main/src/BLSPISidraToken.sol";
+const VERIFIED_COMMIT = "53a802a464728a81c622f499d63a6705b96bbc06";
+const EXPECTED_BYTECODE_SHA256 = "85ae2bc60c6c823c28619a3fb07d06d23501be05f59e4cb2495cc86dfae5a674";
+const SOURCE_URL = "https://raw.githubusercontent.com/blspi-tokens/blspi-sidra-token/" + VERIFIED_COMMIT + "/src/BLSPISidraToken.sol";
 const OZ = "https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/v5.4.0/contracts/";
 const $ = id => document.getElementById(id);
 let provider, signer, account, artifact, ethersLib, solcLib;
@@ -69,7 +71,15 @@ async function compile(){
   if(errors.length) throw new Error(errors.map(e=>e.formattedMessage).join("\n"));
   artifact=output.contracts["src/BLSPISidraToken.sol"]["BLSPISidraToken"];
   if(!artifact?.evm?.bytecode?.object) throw new Error("Compilation did not produce deployment bytecode.");
-  status("Compilation successful. Checking wallet and network…");
+  const bytecode = artifact.evm.bytecode.object.toLowerCase();
+  const bytes = new Uint8Array(bytecode.match(/.{1,2}/g).map(x => parseInt(x,16)));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const actualHash = Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2,"0")).join("");
+  if(actualHash !== EXPECTED_BYTECODE_SHA256) {
+    artifact = null;
+    throw new Error("Compiled bytecode does NOT match the successful GitHub Actions artifact. Deployment blocked.");
+  }
+  status("Verified build match. Commit: " + VERIFIED_COMMIT + "\\nBytecode SHA-256: " + actualHash + "\\nChecking wallet and network…");
 }
 $("deploy").addEventListener("click",async()=>{
   const button=$("deploy"); button.disabled=true;
