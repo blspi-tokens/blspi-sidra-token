@@ -62,9 +62,9 @@ async function compile(){
           "@openzeppelin/contracts/interfaces/draft-IERC6093.sol"
         ];
         const sources = {};
-        const own = await fetch(${JSON.stringify(SOURCE_URL)}, {cache:"no-store"});
-        if (!own.ok) throw new Error("Could not load the pinned BLSPI source from GitHub.");
-        sources["src/BLSPISidraToken.sol"] = {content: await own.text()};
+        // Exact source pinned to verified GitHub commit 53a802a464728a81c622f499d63a6705b96bbc06.
+        // Embedded so private-repository raw URLs are not required in the mobile browser.
+        sources["src/BLSPISidraToken.sol"] = {content: "// SPDX-License-Identifier: MIT\npragma solidity 0.8.24;\n\nimport {ERC20} from \"@openzeppelin/contracts/token/ERC20/ERC20.sol\";\n\n/// @title BLSPI Token on Sidra Chain\n/// @notice Fixed-supply ERC-20. The full supply is minted once to the deployer.\ncontract BLSPISidraToken is ERC20 {\n    uint8 public constant TOKEN_DECIMALS = 7;\n    uint256 public constant INITIAL_SUPPLY = 2_500_000_000 * 10 ** TOKEN_DECIMALS;\n\n    constructor() ERC20(\"BLSPI Token\", \"BLSPI\") {\n        _mint(msg.sender, INITIAL_SUPPLY);\n    }\n\n    function decimals() public pure override returns (uint8) {\n        return TOKEN_DECIMALS;\n    }\n}"};
         for (const p of paths) {
           const res = await fetch(${JSON.stringify(OZ)} + p.replace("@openzeppelin/contracts/",""), {cache:"force-cache"});
           if (!res.ok) throw new Error("Could not load pinned dependency: " + p);
