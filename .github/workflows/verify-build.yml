@@ -45,8 +45,20 @@ jobs:
           const fs = require('fs');
           const crypto = require('crypto');
           const source = JSON.parse(fs.readFileSync('out/BLSPISidraToken.sol/BLSPISidraToken.json', 'utf8'));
-          const bytecode = String(source.bytecode?.object || '').replace(/^0x/i, '');
-          if (!bytecode || !/^([0-9a-fA-F]{2})+$/.test(bytecode)) throw new Error('Missing or invalid creation bytecode');
+          const candidates = [
+            source.bytecode,
+            source.bytecode?.object,
+            source.bytecode?.bytes,
+            source.evm?.bytecode?.object
+          ];
+          const raw = candidates.find(value => typeof value === 'string' && value.length > 0);
+          if (!raw) {
+            throw new Error('Creation bytecode not found. Artifact top-level keys: ' + Object.keys(source).join(', '));
+          }
+          const bytecode = raw.replace(/^0x/i, '');
+          if (!/^([0-9a-fA-F]{2})+$/.test(bytecode)) {
+            throw new Error('Creation bytecode is not plain hex; refusing to package it.');
+          }
           const normalized = '0x' + bytecode.toLowerCase();
           const metadata = {
             contract: 'BLSPISidraToken',
