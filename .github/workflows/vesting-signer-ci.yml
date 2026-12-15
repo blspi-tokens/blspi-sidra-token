@@ -1,0 +1,18 @@
+name: Vesting signer build
+on:
+  pull_request:
+    paths: ["src/BLSPIVesting.sol","scripts/build-solidity.mjs","src/main.js","src/style.css","package.json","index.html","vercel.json",".github/workflows/vesting-signer-ci.yml"]
+  push:
+    branches: [main]
+    paths: ["src/BLSPIVesting.sol","scripts/build-solidity.mjs","src/main.js","src/style.css","package.json","index.html","vercel.json",".github/workflows/vesting-signer-ci.yml"]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run build
+      - run: test -s public/artifacts/BLSPIVesting.json
