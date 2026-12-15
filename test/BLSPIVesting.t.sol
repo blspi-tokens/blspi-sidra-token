@@ -40,6 +40,17 @@ contract BLSPIVestingTest is Test {
         assertEq(vesting.vestedAmount(), 0);
     }
 
+    function test_PreFundingDonationDoesNotBlockFunding() public {
+        MockBLSPI freshToken = new MockBLSPI();
+        BLSPIVesting fresh = new BLSPIVesting(address(freshToken), beneficiary);
+        freshToken.transfer(address(fresh), 1);
+        freshToken.approve(address(fresh), LOCK);
+        fresh.fund();
+        assertTrue(fresh.funded());
+        assertEq(freshToken.balanceOf(address(fresh)), LOCK + 1);
+        assertEq(fresh.startTimestamp(), block.timestamp);
+    }
+
     function test_NoReleaseBeforeThreeYearCliff() public {
         vm.warp(vesting.startTimestamp() + 3 * YEAR - 1);
         assertEq(vesting.vestedAmount(), 0);
