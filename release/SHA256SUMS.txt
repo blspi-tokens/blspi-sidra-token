@@ -1,1 +1,2 @@
-a1bad002f271b7c769a482b1b12a800bde53c580a3007ad96ca54ef05b2dc83b  release/deployment.json
+3df49fa04453536acf1f25ab0bd714039fbd12508318df95b30c3bc07de0c924  release/deployment.json
+559f826b65409e2accbd60f307776037e9bca9878d4f886419c2f0e186cb1569  release/BLSPISidraToken-standard-input.json
