@@ -68,8 +68,10 @@ async function compile(){
   const response = await fetch("/deployment.json", {cache:"no-store"});
   if (!response.ok) throw new Error("Could not load verified deployment artifact. No transaction was sent.");
   const data = await response.json();
-  if (data.chainId !== 97453 || data.contract !== "BLSPISidraToken" || data.compiler !== "0.8.24" ||
-      data.optimizer !== true || data.decimals !== 7 || data.totalSupplyBaseUnits !== "25000000000000000") {
+  if (data.chainId !== 97453 || data.contract !== "BLSPISidraToken" || data.compiler !== "solc 0.8.24" ||
+      !data.optimizer || data.optimizer.enabled !== true || data.optimizer.runs !== 200 ||
+      data.decimals !== 7 || data.totalSupplyBaseUnits !== "25000000000000000" ||
+      data.tokenName !== "BLSPI Token" || data.tokenSymbol !== "BLSPI") {
     throw new Error("Deployment artifact metadata does not match the expected Sidra BLSPI build.");
   }
   const raw = data.creationBytecode;
