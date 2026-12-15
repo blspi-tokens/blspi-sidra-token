@@ -31,10 +31,10 @@ jobs:
       - name: Run tests
         run: forge test -vv
 
-      - name: Build contracts
-        run: forge build --force
+      - name: Build contracts with compiler build info
+        run: forge build --force --build-info
 
-      - name: Export deployment artifact and metadata
+      - name: Export deployment artifact, metadata, and Solidity Standard JSON input
         shell: bash
         run: |
           set -euo pipefail
@@ -43,6 +43,7 @@ jobs:
           mkdir -p release
           node - <<'NODE'
           const fs = require('fs');
+          const path = require('path');
           const crypto = require('crypto');
           const source = JSON.parse(fs.readFileSync('out/BLSPISidraToken.sol/BLSPISidraToken.json', 'utf8'));
           const candidates = [
@@ -52,30 +53,45 @@ jobs:
             source.evm?.bytecode?.object
           ];
           const raw = candidates.find(value => typeof value === 'string' && value.length > 0);
-          if (!raw) {
-            throw new Error('Creation bytecode not found. Artifact top-level keys: ' + Object.keys(source).join(', '));
-          }
+          if (!raw) throw new Error('Creation bytecode not found.');
           const bytecode = raw.replace(/^0x/i, '');
-          if (!/^([0-9a-fA-F]{2})+$/.test(bytecode)) {
-            throw new Error('Creation bytecode is not plain hex; refusing to package it.');
-          }
+          if (!/^([0-9a-fA-F]{2})+$/.test(bytecode)) throw new Error('Creation bytecode is not plain hex.');
           const normalized = '0x' + bytecode.toLowerCase();
+
+          const buildInfoDir = 'out/build-info';
+          if (!fs.existsSync(buildInfoDir)) throw new Error('Foundry build-info directory missing.');
+          const files = fs.readdirSync(buildInfoDir).filter(name => name.endsWith('.json'));
+          let compilerInput = null;
+          for (const name of files) {
+            const candidate = JSON.parse(fs.readFileSync(path.join(buildInfoDir, name), 'utf8'));
+            const contracts = candidate.output?.contracts || {};
+            const hasTarget = Object.values(contracts).some(fileContracts =>
+              Object.prototype.hasOwnProperty.call(fileContracts, 'BLSPISidraToken')
+            );
+            if (hasTarget && candidate.input?.language === 'Solidity') {
+              compilerInput = candidate.input;
+              break;
+            }
+          }
+          if (!compilerInput) throw new Error('Standard JSON compiler input for BLSPISidraToken not found.');
+          fs.writeFileSync('release/BLSPISidraToken-standard-input.json', JSON.stringify(compilerInput, null, 2) + '\n');
+
           const metadata = {
             contract: 'BLSPISidraToken',
             compiler: 'solc 0.8.24',
             optimizer: { enabled: true, runs: 200 },
+            evmVersion: 'paris',
             chainId: 97453,
             tokenName: 'BLSPI Token',
             tokenSymbol: 'BLSPI',
             decimals: 7,
             totalSupplyBaseUnits: '25000000000000000',
-            creationBytecodeKeccak256Note: 'SHA-256 is used below as an integrity checksum, not Ethereum Keccak-256.',
             creationBytecodeSha256: crypto.createHash('sha256').update(Buffer.from(normalized.slice(2), 'hex')).digest('hex'),
             creationBytecode: normalized
           };
           fs.writeFileSync('release/deployment.json', JSON.stringify(metadata, null, 2) + '\n');
           NODE
-          sha256sum release/deployment.json > release/SHA256SUMS.txt
+          sha256sum release/deployment.json release/BLSPISidraToken-standard-input.json > release/SHA256SUMS.txt
 
       - name: Publish verified artifact for the deployment page
         shell: bash
@@ -85,18 +101,19 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add release/deployment.json release/SHA256SUMS.txt
           if git diff --cached --quiet; then
-            echo "Verified artifact is already current."
+            echo "Verified deployment metadata is already current."
           else
             git commit -m "Publish verified Sidra BLSPI deployment artifact"
             git push origin HEAD:main
           fi
 
-      - name: Upload verified build artifact
+      - name: Upload verification and deployment artifacts
         uses: actions/upload-artifact@v4
         with:
           name: blspi-sidra-mainnet-build
           path: |
             release/deployment.json
             release/SHA256SUMS.txt
+            release/BLSPISidraToken-standard-input.json
           if-no-files-found: error
           retention-days: 30
