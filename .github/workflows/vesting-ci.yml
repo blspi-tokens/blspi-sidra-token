@@ -1,0 +1,42 @@
+name: BLSPI vesting contract CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/BLSPIVesting.sol"
+      - "test/BLSPIVesting.t.sol"
+      - "foundry.toml"
+      - ".gitmodules"
+      - ".github/workflows/vesting-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/BLSPIVesting.sol"
+      - "test/BLSPIVesting.t.sol"
+      - "foundry.toml"
+      - ".gitmodules"
+      - ".github/workflows/vesting-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout with pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+
+      - name: Run complete test suite
+        run: forge test -vv
+
+      - name: Build all contracts
+        run: forge build --force --build-info
