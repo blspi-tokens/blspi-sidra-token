@@ -64,13 +64,12 @@ contract BLSPIVesting is ReentrancyGuard {
 
     /// @notice Deposit the complete fixed reserve; the three-year lock starts on success.
     /// @dev Call once from the deploying wallet after approving exactly LOCK_AMOUNT.
+    ///      Any tokens sent to this address before funding do not block the deposit.
     function fund() external {
         if (msg.sender != funder) revert OnlyFunder();
         if (funded) revert AlreadyFunded();
 
         uint256 balanceBefore = token.balanceOf(address(this));
-        if (balanceBefore != 0) revert AlreadyFunded();
-
         token.safeTransferFrom(msg.sender, address(this), LOCK_AMOUNT);
         uint256 received = token.balanceOf(address(this)) - balanceBefore;
         if (received != LOCK_AMOUNT) revert IncorrectFundingAmount(LOCK_AMOUNT, received);
