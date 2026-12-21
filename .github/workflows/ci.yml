@@ -26,9 +26,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - name: Install pinned JavaScript dependencies
-        run: npm ci
+      - name: Install JavaScript dependencies
+        run: npm install --no-audit --no-fund
       - name: Compile and validate 20M Sidra deployment artifact
         run: node scripts/build-token-deployment.mjs
       - name: Verify fixed supply in generated artifact
