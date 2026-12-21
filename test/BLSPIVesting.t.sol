@@ -17,6 +17,7 @@ contract MockBLSPI is ERC20 {
 
 contract WrongSymbolToken is ERC20 {
     constructor() ERC20("Other Token", "OTHER") { }
+
     function decimals() public pure override returns (uint8) {
         return 7;
     }
