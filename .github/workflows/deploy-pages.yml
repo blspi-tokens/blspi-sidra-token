@@ -1,4 +1,4 @@
-name: Publish BLSPI vesting signer to GitHub Pages
+name: Publish BLSPI vesting signer and 20M deployment page
 
 on:
   push:
@@ -24,10 +24,18 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - name: Install dependencies
-        run: npm install
-      - name: Build mobile signer
+        run: npm ci
+      - name: Build vesting signer
         run: npm run build -- --base=/blspi-sidra-token/
+      - name: Compile and verify 20M token deployment artifact
+        run: node scripts/build-token-deployment.mjs
+      - name: Stage 20M deployment page and artifact
+        run: |
+          mkdir -p dist/deploy
+          cp deploy/index.html dist/deploy/index.html
+          cp release/deployment.json dist/deployment.json
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
