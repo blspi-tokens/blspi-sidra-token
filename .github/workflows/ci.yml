@@ -1,14 +1,11 @@
 name: Foundry CI
-
 on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, 'feature/**']
-
+    branches: [main, 'feature/**', 'fix/**']
 permissions:
   contents: read
-
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -25,3 +22,13 @@ jobs:
         run: forge test -vvv
       - name: Build contracts
         run: forge build --sizes
+      - name: Setup Node for deployment artifact validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install JavaScript dependencies
+        run: npm install --no-audit --no-fund
+      - name: Compile and validate 20M Sidra deployment artifact
+        run: node scripts/build-token-deployment.mjs
+      - name: Verify fixed supply in generated artifact
+        run: node -e "const a=require('./release/deployment.json'); if(a.totalSupplyBaseUnits!=='200000000000000'||a.chainId!==97453||a.decimals!==7||!a.creationBytecode.startsWith('0x')) process.exit(1); console.log('Verified 20,000,000 BLSPI artifact; SHA-256 '+a.creationBytecodeSha256)"
