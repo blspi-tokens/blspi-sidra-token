@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {Test} from "forge-std/Test.sol";
-import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
-import {BLSPIVesting} from "../src/BLSPIVesting.sol";
+import { Test } from "forge-std/Test.sol";
+import { ERC20 } from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import { BLSPIVesting } from "../src/BLSPIVesting.sol";
 
 contract MockBLSPI is ERC20 {
-    constructor() ERC20("BLSPI Token", "BLSPI") { _mint(msg.sender, 2_500_000_000 * 10 ** 7); }
-    function decimals() public pure override returns (uint8) { return 7; }
+    constructor() ERC20("BLSPI Token", "BLSPI") {
+        _mint(msg.sender, 2_500_000_000 * 10 ** 7);
+    }
+    function decimals() public pure override returns (uint8) {
+        return 7;
+    }
 }
 
 contract WrongSymbolToken is ERC20 {
-    constructor() ERC20("Other Token", "OTHER") {}
+    constructor() ERC20("Other Token", "OTHER") { }
     function decimals() public pure override returns (uint8) { return 7; }
 }
 
