@@ -9,6 +9,7 @@ contract MockBLSPI is ERC20 {
     constructor() ERC20("BLSPI Token", "BLSPI") {
         _mint(msg.sender, 2_500_000_000 * 10 ** 7);
     }
+
     function decimals() public pure override returns (uint8) {
         return 7;
     }
