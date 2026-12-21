@@ -9,7 +9,7 @@ contract BLSPISidraTokenTest is Test {
     address internal deployer = address(this);
     address internal recipient = address(0xBEEF);
 
-    uint256 internal constant EXPECTED_SUPPLY = 2_500_000_000 * 10 ** 7;
+    uint256 internal constant EXPECTED_SUPPLY = 20_000_000 * 10 ** 7;
 
     function setUp() public {
         token = new BLSPISidraToken();
