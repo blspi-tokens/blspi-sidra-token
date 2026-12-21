@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
-import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import { IERC20Metadata } from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
+import { SafeERC20 } from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import { ReentrancyGuard } from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
 /// @title BLSPI Sidra Mainnet Vesting Lock
 /// @notice Locks exactly 1.5 billion 7-decimal BLSPI for three 365-day years,
@@ -44,7 +44,9 @@ contract BLSPIVesting is ReentrancyGuard {
 
     constructor(address tokenAddress, address beneficiaryAddress) {
         if (block.chainid != SIDRA_CHAIN_ID) revert WrongNetwork(block.chainid);
-        if (tokenAddress == address(0) || beneficiaryAddress == address(0)) revert InvalidAddress();
+        if (tokenAddress == address(0) || beneficiaryAddress == address(0)) {
+            revert InvalidAddress();
+        }
 
         try IERC20Metadata(tokenAddress).decimals() returns (uint8 tokenDecimals) {
             if (tokenDecimals != TOKEN_DECIMALS) revert InvalidToken();
@@ -83,8 +85,7 @@ contract BLSPIVesting is ReentrancyGuard {
     function monthlyUnlockTimestamp(uint256 installment) public view returns (uint256) {
         if (installment == 0 || installment > INSTALLMENTS) revert InvalidInstallment();
         if (!funded) revert NotFunded();
-        return startTimestamp + CLIFF_DURATION
-            + (VESTING_DURATION * installment) / INSTALLMENTS;
+        return startTimestamp + CLIFF_DURATION + (VESTING_DURATION * installment) / INSTALLMENTS;
     }
 
     function vestedAmount() public view returns (uint256) {

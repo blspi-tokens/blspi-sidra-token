@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {Test} from "forge-std/Test.sol";
-import {BLSPISidraToken} from "../src/BLSPISidraToken.sol";
+import { Test } from "forge-std/Test.sol";
+import { BLSPISidraToken } from "../src/BLSPISidraToken.sol";
 
 contract BLSPISidraTokenTest is Test {
     BLSPISidraToken internal token;
     address internal deployer = address(this);
     address internal recipient = address(0xBEEF);
 
-    uint256 internal constant EXPECTED_SUPPLY = 2_500_000_000 * 10 ** 7;
+    uint256 internal constant EXPECTED_SUPPLY = 20_000_000 * 10 ** 7;
 
     function setUp() public {
         token = new BLSPISidraToken();
