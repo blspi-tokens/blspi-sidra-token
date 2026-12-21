@@ -1,4 +1,4 @@
-name: Publish BLSPI vesting signer and 20M deployment page
+name: Publish BLSPI pages
 
 on:
   push:
@@ -30,11 +30,13 @@ jobs:
         run: npm run build -- --base=/blspi-sidra-token/
       - name: Compile and verify 20M token deployment artifact
         run: node scripts/build-token-deployment.mjs
-      - name: Stage 20M deployment page and artifact
+      - name: Stage deployment and distribution pages
         run: |
-          mkdir -p dist/deploy
+          mkdir -p dist/deploy dist/distribution
           cp deploy/index.html dist/deploy/index.html
           cp release/deployment.json dist/deployment.json
+          cp distribution/index.html dist/distribution/index.html
+          cp distribution/recipients.csv dist/distribution/recipients.csv
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
