@@ -10,17 +10,23 @@ contract MockBLSPI is ERC20 {
         _mint(msg.sender, 20_000_000 * 10 ** 7);
     }
 
-    function decimals() public pure override returns (uint8) { return 7; }
+    function decimals() public pure override returns (uint8) {
+        return 7;
+    }
 }
 
 contract WrongSymbolToken is ERC20 {
     constructor() ERC20("Other Token", "OTHER") { }
-    function decimals() public pure override returns (uint8) { return 7; }
+    function decimals() public pure override returns (uint8) {
+        return 7;
+    }
 }
 
 contract WrongDecimalsToken is ERC20 {
     constructor() ERC20("BLSPI Token", "BLSPI") { }
-    function decimals() public pure override returns (uint8) { return 18; }
+    function decimals() public pure override returns (uint8) {
+        return 18;
+    }
 }
 
 contract BLSPIVestingTest is Test {
