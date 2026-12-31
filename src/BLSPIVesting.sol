@@ -94,8 +94,8 @@ contract BLSPIVesting is ReentrancyGuard {
         uint256 firstUnlock = startTimestamp + CLIFF_DURATION + RELEASE_INTERVAL;
         if (block.timestamp < firstUnlock) return 0;
 
-        uint256 completedInstallments = (block.timestamp - startTimestamp - CLIFF_DURATION)
-            / RELEASE_INTERVAL;
+        uint256 completedInstallments =
+            (block.timestamp - startTimestamp - CLIFF_DURATION) / RELEASE_INTERVAL;
         if (completedInstallments > RELEASE_COUNT) completedInstallments = RELEASE_COUNT;
         // Cumulative rounding ensures the 36th installment releases every remaining base unit.
         return (LOCK_AMOUNT * completedInstallments) / RELEASE_COUNT;
