@@ -19,7 +19,7 @@ The raw ERC-20 supply is `200,000,000,000,000` base units. The constructor mints
 
 The previously deployed Sidra BLSPI contract with a 2,500,000,000-token supply is retired for this migration and must not be used for new distributions. It remains on-chain; this repository cannot delete or alter it.
 
-The previous 1,500,000,000-token vesting position belongs to the retired token contract. It does not transfer to this replacement token and must not be represented as replacement-token supply. Keep the old vesting arrangement untouched unless a separately reviewed, safe recovery plan is established.
+A new, separate vesting contract is being prepared for 15,000,000 replacement BLSPI. It is independent of the retired token's old vesting arrangement. Do not transfer any tokens until the new contract is compiled, tested, deployed, verified, and its immutable constructor values are confirmed.
 
 The old-holder migration snapshot and agreed conversion ratio are handled separately from deployment. Do not send distributions until the final recipient file, rounding, wallet ownership, and total allocation have been reviewed.
 
