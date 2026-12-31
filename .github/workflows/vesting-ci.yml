@@ -1,19 +1,25 @@
-name: BLSPI vesting contract CI
+name: BLSPI replacement vesting CI
 
 on:
   pull_request:
     branches: [main]
     paths:
-      - "src/BLSPIVesting.sol"
-      - "test/BLSPIVesting.t.sol"
+      - "src/**"
+      - "test/**"
+      - "scripts/**"
+      - "index.html"
+      - "package.json"
       - "foundry.toml"
       - ".gitmodules"
       - ".github/workflows/vesting-ci.yml"
   push:
-    branches: [main]
+    branches: [main, replacement-15m-vesting]
     paths:
-      - "src/BLSPIVesting.sol"
-      - "test/BLSPIVesting.t.sol"
+      - "src/**"
+      - "test/**"
+      - "scripts/**"
+      - "index.html"
+      - "package.json"
       - "foundry.toml"
       - ".gitmodules"
       - ".github/workflows/vesting-ci.yml"
@@ -35,8 +41,23 @@ jobs:
         with:
           version: stable
 
-      - name: Run complete test suite
+      - name: Run Solidity tests
         run: forge test -vv
 
-      - name: Build all contracts
+      - name: Build Solidity contracts
         run: forge build --force --build-info
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install web dependencies
+        run: npm install
+
+      - name: Build deployment interface and bytecode artifact
+        run: npm run build
+
+      - name: Verify generated artifact metadata
+        run: |
+          node --input-type=module -e "import fs from 'node:fs'; const a=JSON.parse(fs.readFileSync('public/artifacts/BLSPIVesting.json','utf8')); if(a.token!=='0x4C45F3d1D7e35B173A3D2E495D338e37401D4902'||a.beneficiary!=='0x5cEF5c1C4e780A73a38A8c0831bB097A1B4E8948'||a.lockAmount!=='150000000000000'||a.chainId!=='97453') process.exit(1); console.log('Replacement BLSPI artifact metadata verified');"
