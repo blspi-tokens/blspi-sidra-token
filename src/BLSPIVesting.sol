@@ -6,20 +6,21 @@ import { IERC20Metadata } from "@openzeppelin/contracts/token/ERC20/extensions/I
 import { SafeERC20 } from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import { ReentrancyGuard } from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
-/// @title BLSPI Sidra Mainnet Vesting Lock
-/// @notice Locks exactly 1.5 billion 7-decimal BLSPI for three 365-day years,
-/// then releases it in 36 evenly spaced installments over the following three years.
-/// @dev No owner withdrawal, revocation, beneficiary change, or rescue function exists.
+/// @title BLSPI Sidra Mainnet Vesting Lock (Replacement Token)
+/// @notice Locks exactly 15,000,000 replacement BLSPI for a three-year cliff,
+///         then releases 1/36 every 30 days for 36 release periods.
+/// @dev The cliff clock starts only after the exact allocation is funded.
+///      No owner withdrawal, revocation, beneficiary change, or rescue function exists.
 contract BLSPIVesting is ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     uint256 public constant SIDRA_CHAIN_ID = 97_453;
     uint8 public constant TOKEN_DECIMALS = 7;
     uint256 public constant TOKEN_UNIT = 10 ** TOKEN_DECIMALS;
-    uint256 public constant LOCK_AMOUNT = 1_500_000_000 * TOKEN_UNIT;
+    uint256 public constant LOCK_AMOUNT = 15_000_000 * TOKEN_UNIT;
     uint256 public constant CLIFF_DURATION = 3 * 365 days;
-    uint256 public constant VESTING_DURATION = 3 * 365 days;
-    uint256 public constant INSTALLMENTS = 36;
+    uint256 public constant RELEASE_INTERVAL = 30 days;
+    uint256 public constant RELEASE_COUNT = 36;
 
     IERC20 public immutable token;
     address public immutable beneficiary;
@@ -33,6 +34,7 @@ contract BLSPIVesting is ReentrancyGuard {
     error InvalidAddress();
     error InvalidToken();
     error OnlyFunder();
+    error OnlyBeneficiary();
     error AlreadyFunded();
     error NotFunded();
     error InvalidInstallment();
@@ -64,10 +66,9 @@ contract BLSPIVesting is ReentrancyGuard {
         funder = msg.sender;
     }
 
-    /// @notice Deposit the complete fixed reserve; the three-year lock starts on success.
-    /// @dev Call once from the deploying wallet after approving exactly LOCK_AMOUNT.
-    ///      Any tokens sent to this address before funding do not block the deposit.
-    function fund() external {
+    /// @notice Deposit the complete fixed reserve; the three-year cliff starts on success.
+    /// @dev Only the deploying wallet can fund, and funding can happen once.
+    function fund() external nonReentrant {
         if (msg.sender != funder) revert OnlyFunder();
         if (funded) revert AlreadyFunded();
 
@@ -81,33 +82,32 @@ contract BLSPIVesting is ReentrancyGuard {
         emit Funded(msg.sender, LOCK_AMOUNT, startTimestamp);
     }
 
-    /// @notice Timestamp for installment 1..36; dates are evenly spaced over 3 x 365 days.
+    /// @notice Timestamp for installment 1..36; every period is exactly 30 days.
     function monthlyUnlockTimestamp(uint256 installment) public view returns (uint256) {
-        if (installment == 0 || installment > INSTALLMENTS) revert InvalidInstallment();
+        if (installment == 0 || installment > RELEASE_COUNT) revert InvalidInstallment();
         if (!funded) revert NotFunded();
-        return startTimestamp + CLIFF_DURATION + (VESTING_DURATION * installment) / INSTALLMENTS;
+        return startTimestamp + CLIFF_DURATION + (RELEASE_INTERVAL * installment);
     }
 
     function vestedAmount() public view returns (uint256) {
         if (!funded) return 0;
-        uint256 firstUnlock = startTimestamp + CLIFF_DURATION;
+        uint256 firstUnlock = startTimestamp + CLIFF_DURATION + RELEASE_INTERVAL;
         if (block.timestamp < firstUnlock) return 0;
 
-        uint256 completedInstallments;
-        for (uint256 i = 1; i <= INSTALLMENTS; ++i) {
-            if (block.timestamp < firstUnlock + (VESTING_DURATION * i) / INSTALLMENTS) break;
-            completedInstallments = i;
-        }
-        // Cumulative rounding sends every remaining base unit in installment 36.
-        return (LOCK_AMOUNT * completedInstallments) / INSTALLMENTS;
+        uint256 completedInstallments =
+            (block.timestamp - startTimestamp - CLIFF_DURATION) / RELEASE_INTERVAL;
+        if (completedInstallments > RELEASE_COUNT) completedInstallments = RELEASE_COUNT;
+        // Cumulative rounding ensures the 36th installment releases every remaining base unit.
+        return (LOCK_AMOUNT * completedInstallments) / RELEASE_COUNT;
     }
 
     function releasable() public view returns (uint256) {
         return vestedAmount() - released;
     }
 
-    /// @notice Anyone may trigger a release; tokens can only go to the fixed beneficiary.
+    /// @notice Only the immutable beneficiary can claim vested tokens.
     function release() external nonReentrant returns (uint256 amount) {
+        if (msg.sender != beneficiary) revert OnlyBeneficiary();
         amount = releasable();
         if (amount == 0) revert NothingToRelease();
 
